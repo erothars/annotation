@@ -7,15 +7,17 @@
 <style>
   :root { --bg:#f4f4f2; --panel:#fff; --line:#ddd; --text:#1d1d1b; --muted:#6b6b66; --accent:#2f6fd6; }
   * { box-sizing:border-box; }
-  body { margin:0; font:14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:300px 1fr; min-height:100vh; }
+  body { margin:0; font:14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:320px 1fr; min-height:100vh; }
   aside { background:var(--panel); border-right:1px solid var(--line); padding:20px; position:sticky; top:0; height:100vh; overflow:auto; }
   h1 { font-size:18px; font-weight:600; margin:0 0 4px; }
   .sub { color:var(--muted); font-size:12px; margin:0 0 18px; }
   .group { border-top:1px solid var(--line); padding:14px 0; }
-  .group > label, .row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:6px 0; }
+  .group > label { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:6px 0; }
   .title { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
   select, input[type=range] { width:160px; }
-  select, button { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  select, button, textarea, input[type=text] { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  button { cursor:pointer; }
+  textarea { width:100%; resize:vertical; }
   button.primary { background:var(--accent); color:#fff; border-color:var(--accent); width:100%; margin-top:8px; }
   button:disabled { opacity:.5; cursor:default; }
   .drop { border:1.5px dashed #bbb; border-radius:8px; padding:18px; text-align:center; color:var(--muted); cursor:pointer; }
@@ -25,6 +27,7 @@
   .chip { display:flex; align-items:center; gap:8px; font-size:13px; }
   .chip input[type=color] { width:22px; height:22px; border:none; padding:0; background:none; cursor:pointer; }
   .chip span { cursor:pointer; flex:1; }
+  .chip input[type=text] { width:96px; font-size:12px; padding:2px 6px; }
   .chip.off span { text-decoration:line-through; color:#aaa; }
   main { padding:24px; display:grid; grid-template-columns:repeat(auto-fill, minmax(420px, 1fr)); gap:20px; align-content:start; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
@@ -78,8 +81,45 @@
   </div>
 
   <div class="group">
+    <div class="title">Label tags</div>
+    <label>Style
+      <select id="tagStyle">
+        <option value="none">Off</option><option value="tag" selected>Tag</option>
+        <option value="box">Box + tag</option><option value="text">Text only</option>
+      </select>
+    </label>
+    <label>Size <input type="range" id="tagSize" min="8" max="60" value="18"></label>
+    <label>Min region % <input type="range" id="minArea" min="0.1" max="10" step="0.1" value="1"></label>
+    <label>Letter case
+      <select id="tagCase"><option value="as">As labeled</option><option value="title" selected>Title case</option><option value="upper">Uppercase</option></select>
+    </label>
+    <label>Font
+      <select id="font">
+        <option value="system-ui, sans-serif">Sans</option>
+        <option value="ui-monospace, Menlo, Consolas, monospace">Mono</option>
+        <option value="Georgia, serif">Serif</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="group">
+    <div class="title">Caption</div>
+    <textarea id="caption" rows="3" placeholder="Type a caption. Use {name} or {labels}"></textarea>
+    <label>Position
+      <select id="capPos">
+        <option value="tl">Top left</option><option value="tr">Top right</option>
+        <option value="bl" selected>Bottom left</option><option value="br">Bottom right</option><option value="c">Center</option>
+      </select>
+    </label>
+    <label>Size <input type="range" id="capSize" min="10" max="160" value="36"></label>
+    <label>Text color <input type="color" id="capColor" value="#ffffff"></label>
+    <label>Background <input type="color" id="capBg" value="#000000"></label>
+    <label>Show background <input type="checkbox" id="capBox" checked></label>
+  </div>
+
+  <div class="group">
     <div class="title">Labels</div>
-    <div id="legend"><span class="sub">Labels appear after segmenting. Click a name to hide it, or a swatch to recolor it.</span></div>
+    <div id="legend"><span class="sub">Labels appear after segmenting. Click a name to hide it, a swatch to recolor it, or type to rename it.</span></div>
   </div>
 
   <div class="group">
@@ -94,8 +134,9 @@ import { pipeline, RawImage, env } from 'https://cdn.jsdelivr.net/npm/@huggingfa
 env.allowLocalModels = false;
 
 const $ = id => document.getElementById(id);
-const ui = { model:$('model'), maxdim:$('maxdim'), view:$('view'), op:$('op'), blend:$('blend'),
-             palette:$('palette'), bg:$('bg'), outline:$('outline') };
+const ui = {};
+['model','maxdim','view','op','blend','palette','bg','outline','tagStyle','tagSize','minArea','tagCase','font',
+ 'caption','capPos','capSize','capColor','capBg','capBox'].forEach(k => ui[k] = $(k));
 
 const CVAT = {
   road:'#e8462f', sidewalk:'#2e9e4f', building:'#e77fe0', wall:'#b565d9', fence:'#8c6bb1',
@@ -105,7 +146,7 @@ const CVAT = {
   tree:'#22c7c7', plant:'#22c7c7', grass:'#7bc96f', earth:'#7bc96f', signboard:'#f2a03d',
   streetlight:'#2f6fd6', van:'#e0c400', minibike:'#ffd84d', floor:'#e8462f'
 };
-const custom = {}, hidden = new Set(), seen = new Set();
+const custom = {}, names = {}, hidden = new Set(), seen = new Set();
 let seed = 7, segmenter = null, segModel = null;
 const items = [];
 
@@ -122,6 +163,13 @@ function colorFor(label) {
   return hsl2hex(hash(label) % 360, 75, 55);
 }
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const textOn = h => { const [r, g, b] = rgb(h); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#111111' : '#ffffff'; };
+function fmt(label) {
+  const t = names[label] || label;
+  if (ui.tagCase.value === 'upper') return t.toUpperCase();
+  if (ui.tagCase.value === 'title') return t.replace(/\b\w/g, c => c.toUpperCase());
+  return t;
+}
 
 function setStatus(t) { $('status').textContent = t; }
 
@@ -152,7 +200,7 @@ function addFiles(files) {
       const st = document.createElement('span'); st.textContent = 'Not segmented';
       const dl = document.createElement('button'); dl.textContent = 'Download';
       foot.append(name, st, dl); card.append(out, foot); g.append(card);
-      const item = { file, src, W, H, out, st, map: null, labels: [] };
+      const item = { file, src, W, H, out, st, map: null, labels: [], regions: [] };
       dl.onclick = () => download(item);
       items.push(item); render(item);
       setStatus(`${items.length} image${items.length > 1 ? 's' : ''} ready.`);
@@ -177,9 +225,31 @@ async function segment(item) {
     }
   });
   item.map = map; item.labels = out.map(o => o.label);
+  item.regions = findRegions(item);
   item.labels.forEach(l => seen.add(l));
   item.st.textContent = `${item.labels.length} classes`;
   buildLegend(); render(item);
+}
+
+function findRegions({ W, H, map }) {
+  const done = new Uint8Array(W * H), stack = new Int32Array(W * H), regions = [];
+  for (let s = 0; s < map.length; s++) {
+    if (done[s] || map[s] === 255) continue;
+    const k = map[s];
+    let top = 0, area = 0, sx = 0, sy = 0, x0 = W, y0 = H, x1 = 0, y1 = 0;
+    stack[top++] = s; done[s] = 1;
+    while (top) {
+      const i = stack[--top], x = i % W, y = (i - x) / W;
+      area++; sx += x; sy += y;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0 && !done[i - 1] && map[i - 1] === k) { done[i - 1] = 1; stack[top++] = i - 1; }
+      if (x < W - 1 && !done[i + 1] && map[i + 1] === k) { done[i + 1] = 1; stack[top++] = i + 1; }
+      if (y > 0 && !done[i - W] && map[i - W] === k) { done[i - W] = 1; stack[top++] = i - W; }
+      if (y < H - 1 && !done[i + W] && map[i + W] === k) { done[i + W] = 1; stack[top++] = i + W; }
+    }
+    regions.push({ k, area, cx: sx / area, cy: sy / area, x0, y0, x1, y1 });
+  }
+  return regions;
 }
 
 function render(item) {
@@ -188,7 +258,7 @@ function render(item) {
   const ctx = out.getContext('2d');
   const maskOnly = ui.view.value === 'mask';
   if (maskOnly && map) { ctx.fillStyle = ui.bg.value; ctx.fillRect(0, 0, W, H); } else ctx.drawImage(src, 0, 0);
-  if (!map) return;
+  if (!map) { drawText(item, ctx); return; }
 
   const cols = labels.map(l => hidden.has(l) ? null : rgb(colorFor(l)));
   const layer = new ImageData(W, H), px = layer.data;
@@ -214,7 +284,53 @@ function render(item) {
     ec.getContext('2d').putImageData(edge, 0, 0);
     ctx.drawImage(ec, 0, 0);
   }
+  drawText(item, ctx);
 }
+
+function drawText(item, ctx) {
+  const { W, H, labels } = item, s = W / 1000, style = ui.tagStyle.value;
+
+  if (item.map && style !== 'none') {
+    const fs = Math.max(8, Math.round(+ui.tagSize.value * s)), min = W * H * (+ui.minArea.value) / 100;
+    ctx.font = `600 ${fs}px ${ui.font.value}`; ctx.textBaseline = 'middle';
+    item.regions.filter(r => r.area >= min && !hidden.has(labels[r.k])).forEach(r => {
+      const label = labels[r.k], t = fmt(label), col = colorFor(label);
+      const tw = ctx.measureText(t).width + fs * 0.7, th = fs * 1.45;
+      let x, y;
+      if (style === 'box') {
+        ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, fs / 8);
+        ctx.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+        x = r.x0; y = r.y0 - th >= 0 ? r.y0 - th : r.y0;
+      } else { x = r.cx - tw / 2; y = r.cy - th / 2; }
+      x = Math.max(0, Math.min(W - tw, x)); y = Math.max(0, Math.min(H - th, y));
+      if (style === 'text') {
+        ctx.lineJoin = 'round'; ctx.lineWidth = fs / 4; ctx.strokeStyle = 'rgba(0,0,0,.75)';
+        ctx.strokeText(t, x + fs * 0.35, y + th / 2);
+        ctx.fillStyle = '#ffffff'; ctx.fillText(t, x + fs * 0.35, y + th / 2);
+      } else {
+        ctx.fillStyle = col; ctx.fillRect(x, y, tw, th);
+        ctx.fillStyle = textOn(col); ctx.fillText(t, x + fs * 0.35, y + th / 2);
+      }
+    });
+  }
+
+  const cap = ui.caption.value
+    .replaceAll('{name}', item.file.name.replace(/\.[^.]+$/, ''))
+    .replaceAll('{labels}', [...new Set(labels.map(fmt))].join(', '));
+  if (cap.trim()) {
+    const fs = Math.max(8, Math.round(+ui.capSize.value * s)), lh = fs * 1.25, pad = fs * 0.5, m = fs * 0.6;
+    const lines = cap.split('\n');
+    ctx.font = `600 ${fs}px ${ui.font.value}`; ctx.textBaseline = 'top';
+    const bw = Math.max(...lines.map(l => ctx.measureText(l).width)) + pad * 2, bh = lines.length * lh + pad * 2;
+    const p = ui.capPos.value;
+    const x = p === 'c' ? (W - bw) / 2 : p.endsWith('r') ? W - bw - m : m;
+    const y = p === 'c' ? (H - bh) / 2 : p.startsWith('b') ? H - bh - m : m;
+    if (ui.capBox.checked) { ctx.fillStyle = ui.capBg.value; ctx.fillRect(x, y, bw, bh); }
+    ctx.fillStyle = ui.capColor.value;
+    lines.forEach((l, i) => ctx.fillText(l, x + pad, y + pad + i * lh + (lh - fs) / 2));
+  }
+}
+
 const renderAll = () => items.forEach(render);
 
 function buildLegend() {
@@ -225,7 +341,9 @@ function buildLegend() {
     pick.oninput = () => { custom[label] = pick.value; renderAll(); };
     const name = document.createElement('span'); name.textContent = label;
     name.onclick = () => { hidden.has(label) ? hidden.delete(label) : hidden.add(label); row.classList.toggle('off'); renderAll(); };
-    row.append(pick, name); L.append(row);
+    const rn = document.createElement('input'); rn.type = 'text'; rn.placeholder = 'Rename'; rn.value = names[label] || '';
+    rn.oninput = () => { names[label] = rn.value.trim(); renderAll(); };
+    row.append(pick, name, rn); L.append(row);
   });
 }
 
@@ -244,8 +362,12 @@ $('run').onclick = async () => {
   } catch (err) { console.error(err); setStatus('Something went wrong: ' + err.message); }
   $('run').disabled = false;
 };
-ui.model.onchange = () => { items.forEach(it => { it.map = null; it.st.textContent = 'Not segmented'; render(it); }); seen.clear(); buildLegend(); };
-['view', 'op', 'blend', 'outline', 'bg'].forEach(k => ui[k].oninput = renderAll);
+ui.model.onchange = () => {
+  items.forEach(it => { it.map = null; it.regions = []; it.labels = []; it.st.textContent = 'Not segmented'; render(it); });
+  seen.clear(); buildLegend();
+};
+['view','op','blend','outline','bg','tagStyle','tagSize','minArea','tagCase','font',
+ 'caption','capPos','capSize','capColor','capBg','capBox'].forEach(k => ui[k].oninput = renderAll);
 ui.palette.oninput = () => { buildLegend(); renderAll(); };
 $('shuffle').onclick = () => { seed = (Math.random() * 1e9) | 0; ui.palette.value = 'random'; buildLegend(); renderAll(); };
 $('dlall').onclick = () => items.forEach((it, i) => setTimeout(() => download(it), i * 300));
