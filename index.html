@@ -3,150 +3,115 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Segmentation blocking studio</title>
+<title>Boxy segmentation studio</title>
 <style>
   :root { --bg:#f4f4f2; --panel:#fff; --line:#ddd; --text:#1d1d1b; --muted:#6b6b66; --accent:#2f6fd6; }
   * { box-sizing:border-box; }
   body { margin:0; font:14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:320px 1fr; min-height:100vh; }
   aside { background:var(--panel); border-right:1px solid var(--line); padding:20px; position:sticky; top:0; height:100vh; overflow:auto; }
   h1 { font-size:18px; font-weight:600; margin:0 0 4px; }
-  .sub { color:var(--muted); font-size:12px; margin:0 0 18px; }
+  .sub { color:var(--muted); font-size:12px; margin:0 0 12px; }
   .group { border-top:1px solid var(--line); padding:14px 0; }
   .group > label { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:6px 0; }
   .title { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
   select, input[type=range] { width:160px; }
-  select, button, textarea, input[type=text] { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  select, button { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:#fff; }
   button { cursor:pointer; }
-  textarea { width:100%; resize:vertical; }
-  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); width:100%; margin-top:8px; }
-  button.wide { width:100%; margin-bottom:8px; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); width:100%; margin-top:10px; }
   button:disabled { opacity:.5; cursor:default; }
+  .tools { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px; }
+  .tools button[aria-pressed=true] { background:var(--accent); color:#fff; border-color:var(--accent); }
   .drop { border:1.5px dashed #bbb; border-radius:8px; padding:18px; text-align:center; color:var(--muted); cursor:pointer; }
   .drop.over { border-color:var(--accent); color:var(--accent); }
   #status { font-size:12px; color:var(--muted); margin-top:10px; min-height:18px; }
-  #legend { display:flex; flex-direction:column; gap:4px; }
-  .chip { display:flex; align-items:center; gap:8px; font-size:13px; }
+  .chip { display:flex; align-items:center; gap:8px; font-size:13px; margin:4px 0; }
   .chip input[type=color] { width:22px; height:22px; border:none; padding:0; background:none; cursor:pointer; }
-  .chip span { cursor:pointer; flex:1; }
-  .chip input[type=text] { width:96px; font-size:12px; padding:2px 6px; }
-  .chip.off span { text-decoration:line-through; color:#aaa; }
   main { padding:24px; display:grid; grid-template-columns:repeat(auto-fill, minmax(420px, 1fr)); gap:20px; align-content:start; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
   .card canvas { width:100%; height:auto; display:block; background:#e9e9e6; }
   .card footer { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; font-size:12px; color:var(--muted); }
-  .card footer .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:55%; }
+  .card footer .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
   .empty { color:var(--muted); grid-column:1/-1; text-align:center; padding:80px 0; }
 </style>
 </head>
 <body>
 <aside>
-  <h1>Segmentation blocking</h1>
-  <p class="sub">CVAT-style semantic masks, generated in your browser.</p>
+  <h1>Boxy segmentation</h1>
+  <p class="sub">Simple, straight-edged shapes over your photos.</p>
 
   <div class="drop" id="drop">Drop images here or click to choose
     <input type="file" id="file" accept="image/*" multiple hidden>
   </div>
+  <button class="primary" id="run">Make boxy shapes</button>
+  <div id="status" aria-live="polite">Add images to begin.</div>
 
   <div class="group">
-    <div class="title">Model</div>
-    <select id="model" style="width:100%">
-      <option value="Xenova/segformer-b0-finetuned-cityscapes-1024-1024">Street scenes, fast (Cityscapes B0)</option>
-      <option value="Xenova/segformer-b2-finetuned-cityscapes-1024-1024">Street scenes, sharper (Cityscapes B2)</option>
-      <option value="Xenova/segformer-b0-finetuned-ade-512-512">Any scene, 150 classes (ADE20K B0)</option>
-    </select>
-    <label>Max size
-      <select id="maxdim"><option>768</option><option selected>1024</option><option>1600</option><option>2048</option></select>
-    </label>
-    <button class="primary" id="run">Segment all</button>
-    <div id="status">Add images to begin.</div>
-  </div>
-
-  <div class="group">
-    <div class="title">Appearance</div>
-    <button class="wide" id="fig8">Apply Figure 8 style</button>
-    <label>View
-      <select id="view"><option value="overlay">Overlay on photo</option><option value="mask">Mask only</option></select>
-    </label>
+    <div class="title">Look</div>
+    <label>Boxiness <input type="range" id="boxy" min="1" max="12" value="6"></label>
+    <label>Smallest shape <input type="range" id="small" min="0.05" max="3" step="0.05" value="0.2"></label>
     <label>Opacity <input type="range" id="op" min="0" max="100" value="70"></label>
-    <label>Blend
-      <select id="blend">
-        <option value="source-over">Normal</option><option value="multiply">Multiply</option>
-        <option value="hard-light">Hard light</option><option value="overlay">Overlay</option><option value="color">Color</option>
-      </select>
-    </label>
-    <label>Palette
-      <select id="palette">
-        <option value="cvat">CVAT-like</option>
-        <option value="figure8">Figure 8 style</option>
-        <option value="pastel">Pastel</option>
-        <option value="neon">Neon</option>
-        <option value="aware">Colour-blind aware</option>
-        <option value="random">Random</option>
-      </select>
-    </label>
-    <label>Mask background <input type="color" id="bg" value="#111111"></label>
-    <label>Outlined borders <input type="checkbox" id="outline"></label>
-    <button id="shuffle">Shuffle random palette</button>
-  </div>
-
-  <div class="group">
-    <div class="title">Label tags</div>
-    <label>Style
-      <select id="tagStyle">
-        <option value="none">Off</option><option value="tag" selected>Tag</option>
-        <option value="box">Box + tag</option><option value="text">Text only</option>
-      </select>
-    </label>
-    <label>Size <input type="range" id="tagSize" min="8" max="60" value="18"></label>
-    <label>Min region % <input type="range" id="minArea" min="0.1" max="10" step="0.1" value="1"></label>
-    <label>Letter case
-      <select id="tagCase"><option value="as">As labeled</option><option value="title" selected>Title case</option><option value="upper">Uppercase</option></select>
-    </label>
-    <label>Font
-      <select id="font">
-        <option value="system-ui, sans-serif">Sans</option>
-        <option value="ui-monospace, Menlo, Consolas, monospace">Mono</option>
-        <option value="Georgia, serif">Serif</option>
-      </select>
+    <label>View
+      <select id="view"><option value="overlay">Overlay on photo</option><option value="mask">Shapes only</option></select>
     </label>
   </div>
 
   <div class="group">
-    <div class="title">Caption</div>
-    <textarea id="caption" rows="3" placeholder="Type a caption. Use {name} or {labels}"></textarea>
-    <label>Position
-      <select id="capPos">
-        <option value="tl">Top left</option><option value="tr">Top right</option>
-        <option value="bl" selected>Bottom left</option><option value="br">Bottom right</option><option value="c">Center</option>
-      </select>
-    </label>
-    <label>Size <input type="range" id="capSize" min="10" max="160" value="36"></label>
-    <label>Text color <input type="color" id="capColor" value="#ffffff"></label>
-    <label>Background <input type="color" id="capBg" value="#000000"></label>
-    <label>Show background <input type="checkbox" id="capBox" checked></label>
+    <div class="title">Edit by hand</div>
+    <div class="tools" id="tools">
+      <button data-t="none" aria-pressed="true">Just look</button>
+      <button data-t="move" aria-pressed="false">Move corners</button>
+      <button data-t="shape" aria-pressed="false">Draw shape</button>
+      <button data-t="wire" aria-pressed="false">Draw wire</button>
+      <button data-t="delete" aria-pressed="false">Delete shape</button>
+      <button id="undo">Undo</button>
+    </div>
+    <label>New shape is <select id="cls"></select></label>
+    <button id="finish">Finish shape</button>
+    <p class="sub" id="help" style="margin:8px 0 0"></p>
   </div>
 
   <div class="group">
-    <div class="title">Labels</div>
-    <div id="legend"><span class="sub">Labels appear after segmenting. Click a name to hide it, a swatch to recolor it, or type to rename it.</span></div>
+    <div class="title">Colors</div>
+    <div id="legend"></div>
   </div>
 
-  <div class="group">
-    <button id="dlall">Download all as PNG</button>
-  </div>
+  <div class="group"><button id="dlall">Download all as PNG</button></div>
 </aside>
 
 <main id="gallery"><div class="empty">No images yet.</div></main>
 
 <script type="module">
 const $ = id => document.getElementById(id);
-const ui = {};
-['model','maxdim','view','op','blend','palette','bg','outline','tagStyle','tagSize','minArea','tagCase','font',
- 'caption','capPos','capSize','capColor','capBg','capBox'].forEach(k => ui[k] = $(k));
+const setStatus = t => { $('status').textContent = t; };
+const MODEL = 'Xenova/segformer-b0-finetuned-ade-512-512';
+const MAX = 1024, GRID = 200, NONE = 255;
 
-function setStatus(t) { $('status').textContent = t; }
+// Many model labels are merged into a few simple classes.
+const G = [
+  { name:'Sky', color:'#8fb8f0', labels:['sky'] },
+  { name:'Building', color:'#d65fd0', labels:['building','house','wall','skyscraper','fence','bridge','hovel','tower','awning','booth','railing'] },
+  { name:'Trees', color:'#22c7a7', labels:['tree','plant','palm','vegetation','mountain','hill','flower'] },
+  { name:'Grass', color:'#2e9e4f', labels:['grass','field','terrain'] },
+  { name:'Road or ground', color:'#e8462f', labels:['road','path','earth','dirt track','sidewalk','floor','runway','sand','land'] },
+  { name:'Vehicle', color:'#f2e600', labels:['car','van','truck','bus','train'] },
+  { name:'Two-wheeler', color:'#ffb84d', labels:['minibike','motorcycle','bicycle'] },
+  { name:'Person', color:'#c4101f', labels:['person','rider'] },
+  { name:'Door or sign', color:'#f2981f', labels:['door','screen door','signboard','traffic sign','traffic light','poster'] },
+  { name:'Water', color:'#3b6fb5', labels:['water','sea','river','lake'] },
+  { name:'Pole or wire', color:'#2450b8', labels:['pole','streetlight'] },
+  { name:'Other', color:'#9a9a9a', labels:[] }
+];
+const POLE = 10, OTHER = 11;
+const hidden = new Set(), items = [];
+let tool = 'none', draft = null, drag = null, lastItem = null, segmenter = null;
 
-// The library loads only when segmenting starts, so uploads work without it.
+function groupOf(label) {
+  const parts = label.toLowerCase().split(/[,;]/).map(s => s.trim());
+  const i = G.findIndex(g => parts.some(p => g.labels.includes(p)));
+  return i < 0 ? OTHER : i;
+}
+
+/* ---------- Finding rough areas ---------- */
 let hf = null;
 async function loadLib() {
   if (!hf) {
@@ -156,294 +121,401 @@ async function loadLib() {
   }
   return hf;
 }
-
-const CVAT = {
-  road:'#e8462f', sidewalk:'#2e9e4f', building:'#e77fe0', wall:'#b565d9', fence:'#8c6bb1',
-  pole:'#2f6fd6', 'traffic light':'#f28c28', 'traffic sign':'#f2a03d', vegetation:'#22c7c7',
-  terrain:'#7bc96f', sky:'#8fb8f0', person:'#c4101f', rider:'#ff4d6d', car:'#f2e600',
-  truck:'#e0c400', bus:'#f5b800', train:'#d9a400', motorcycle:'#ffd84d', bicycle:'#ffe680',
-  tree:'#22c7c7', plant:'#22c7c7', grass:'#7bc96f', earth:'#7bc96f', signboard:'#f2a03d',
-  streetlight:'#2f6fd6', van:'#e0c400', minibike:'#ffd84d', floor:'#e8462f'
-};
-
-// Labels in the same group share one color, as in Figure 8.
-const GROUPS = {
-  road: ['road', 'path', 'runway', 'dirt track'],
-  walk: ['sidewalk', 'floor', 'earth'],
-  building: ['building', 'house', 'skyscraper', 'bridge'],
-  barrier: ['wall', 'fence', 'railing'],
-  pole: ['pole'],
-  light: ['traffic light', 'streetlight'],
-  sign: ['traffic sign', 'signboard', 'poster'],
-  green: ['vegetation', 'terrain', 'tree', 'grass', 'plant', 'palm', 'field'],
-  sky: ['sky'],
-  person: ['person', 'rider'],
-  car: ['car', 'van'],
-  truck: ['truck', 'bus', 'train'],
-  cycle: ['motorcycle', 'minibike', 'bicycle']
-};
-const PALETTES = {
-  figure8: { road:'#45b82f', walk:'#8b7d9e', building:'#c3b3cc', barrier:'#a8626c', pole:'#ddd06a', light:'#21143a',
-    sign:'#2fb3c2', green:'#86d3a4', sky:'#62aedd', person:'#8e62cc', car:'#b51f2b', truck:'#d9791f', cycle:'#e0559a' },
-  pastel: { road:'#c9d6b8', walk:'#d8cfe0', building:'#e3d7ea', barrier:'#e3b9be', pole:'#efe7ae', light:'#8f86a8',
-    sign:'#a6dde3', green:'#c3e8cc', sky:'#bfe3f7', person:'#cdb4ea', car:'#f4a6a6', truck:'#f6c79b', cycle:'#f5b5d3' },
-  neon: { road:'#39ff14', walk:'#7a5cff', building:'#b388ff', barrier:'#ff6f91', pole:'#f4ff3a', light:'#3d00ff',
-    sign:'#00fff0', green:'#00ff85', sky:'#00c2ff', person:'#c400ff', car:'#ff1744', truck:'#ff7a00', cycle:'#ff3dbb' },
-  aware: { road:'#4a4a4a', walk:'#8a8a8a', building:'#bdbdbd', barrier:'#7a3b69', pole:'#d9d9a0', light:'#000000',
-    sign:'#f0e442', green:'#009e73', sky:'#56b4e9', person:'#cc79a7', car:'#d55e00', truck:'#e69f00', cycle:'#0072b2' }
-};
-// Saturation and lightness for labels outside every group.
-const FALLBACK = { figure8:[40, 60], pastel:[45, 82], neon:[100, 55] };
-
-const custom = {}, names = {}, hidden = new Set(), seen = new Set();
-let seed = 7, segmenter = null, segModel = null;
-const items = [];
-
-const hash = s => { let x = seed; for (const c of s) x = (x * 31 + c.charCodeAt(0)) >>> 0; return x; };
-function hsl2hex(h, s, l) {
-  s /= 100; l /= 100;
-  const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
-    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
-  return '#' + f(0) + f(8) + f(4);
-}
-function groupOf(label) {
-  const parts = label.toLowerCase().split(/[,;]/).map(s => s.trim());
-  return Object.keys(GROUPS).find(g => parts.some(p => GROUPS[g].includes(p)));
-}
-function colorFor(label) {
-  if (custom[label]) return custom[label];
-  const choice = ui.palette.value;
-  if (choice === 'cvat' && CVAT[label]) return CVAT[label];
-  if (PALETTES[choice]) {
-    const group = groupOf(label);
-    if (group) return PALETTES[choice][group];
-    if (choice === 'aware') return hsl2hex(0, 0, 30 + hash(label) % 50);
-  }
-  const [s, l] = FALLBACK[choice] || [75, 55];
-  return hsl2hex(hash(label) % 360, s, l);
-}
-const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-const textOn = h => { const [r, g, b] = rgb(h); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#111111' : '#ffffff'; };
-function fmt(label) {
-  const t = names[label] || label;
-  if (ui.tagCase.value === 'upper') return t.toUpperCase();
-  if (ui.tagCase.value === 'title') return t.replace(/\b\w/g, c => c.toUpperCase());
-  return t;
-}
-
 async function getSegmenter() {
-  const wanted = ui.model.value;
-  if (segmenter && segModel === wanted) return segmenter;
+  if (segmenter) return segmenter;
   const { pipeline } = await loadLib();
   setStatus('Loading model…');
-  segmenter = await pipeline('image-segmentation', wanted, {
+  segmenter = await pipeline('image-segmentation', MODEL, {
     progress_callback: p => { if (p.status === 'progress' && p.progress != null) setStatus(`Downloading model… ${Math.round(p.progress)}%`); }
   });
-  segModel = wanted;
   return segmenter;
 }
 
-function addFiles(files) {
-  const g = $('gallery');
-  files.forEach(file => {
-    const img = new Image();
-    img.onerror = () => setStatus(`Could not open ${file.name}. Try saving it as PNG or JPG.`);
-    img.onload = () => {
-      if (!items.length) g.innerHTML = '';
-      const max = +ui.maxdim.value, sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-      const W = Math.round(img.naturalWidth * sc), H = Math.round(img.naturalHeight * sc);
-      const src = document.createElement('canvas'); src.width = W; src.height = H;
-      src.getContext('2d').drawImage(img, 0, 0, W, H);
-      URL.revokeObjectURL(img.src);
-      const card = document.createElement('div'); card.className = 'card';
-      const out = document.createElement('canvas');
-      const foot = document.createElement('footer');
-      const name = document.createElement('span'); name.className = 'name'; name.textContent = file.name;
-      const st = document.createElement('span'); st.textContent = 'Not segmented';
-      const dl = document.createElement('button'); dl.textContent = 'Download';
-      foot.append(name, st, dl); card.append(out, foot); g.append(card);
-      const item = { file, src, W, H, out, st, map: null, labels: [], regions: [] };
-      dl.onclick = () => download(item);
-      items.push(item); render(item);
-      setStatus(`${items.length} image${items.length > 1 ? 's' : ''} ready.`);
-    };
-    img.src = URL.createObjectURL(file);
-  });
-}
-
 async function segment(item) {
-  item.st.textContent = 'Segmenting…';
-  const seg = await getSegmenter();
-  const { RawImage } = await loadLib();
+  item.st.textContent = 'Working…';
+  const seg = await getSegmenter(), { RawImage } = await loadLib();
   const out = await seg(RawImage.fromCanvas(item.src));
-  const { W, H } = item, map = new Uint8Array(W * H).fill(255);
-  out.forEach((o, k) => {
-    const m = o.mask, mw = m.width, mh = m.height, d = m.data, ch = m.channels || 1;
+  const { W, H } = item, map = new Uint8Array(W * H).fill(NONE);
+  out.forEach(o => {
+    const m = o.mask, mw = m.width, mh = m.height, d = m.data, ch = m.channels || 1, g = groupOf(o.label);
+    let count = 0;
+    for (let i = 0; i < mw * mh; i++) if (d[i * ch] > 127) count++;
+    if (g === OTHER && count / (mw * mh) < 0.04) return;
     for (let y = 0; y < H; y++) {
       const my = Math.min(mh - 1, Math.floor(y * mh / H));
       for (let x = 0; x < W; x++) {
         const mx = Math.min(mw - 1, Math.floor(x * mw / W));
-        if (d[(my * mw + mx) * ch] > 127) map[y * W + x] = k;
+        if (d[(my * mw + mx) * ch] > 127) map[y * W + x] = g;
       }
     }
   });
-  item.map = map; item.labels = out.map(o => o.label);
-  item.regions = findRegions(item);
-  item.labels.forEach(l => seen.add(l));
-  item.st.textContent = `${item.labels.length} classes`;
-  buildLegend(); render(item);
+  item.poles = findPoles(map, W, H);
+  item.grid = coarsen(map, W, H);
+  item.history = [];
+  buildShapes(item);
+  render(item);
 }
 
-function findRegions({ W, H, map }) {
-  const done = new Uint8Array(W * H), stack = new Int32Array(W * H), regions = [];
-  for (let s = 0; s < map.length; s++) {
-    if (done[s] || map[s] === 255) continue;
-    const k = map[s];
-    let top = 0, area = 0, sx = 0, sy = 0, x0 = W, y0 = H, x1 = 0, y1 = 0;
-    stack[top++] = s; done[s] = 1;
-    while (top) {
-      const i = stack[--top], x = i % W, y = (i - x) / W;
-      area++; sx += x; sy += y;
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-      if (x > 0 && !done[i - 1] && map[i - 1] === k) { done[i - 1] = 1; stack[top++] = i - 1; }
-      if (x < W - 1 && !done[i + 1] && map[i + 1] === k) { done[i + 1] = 1; stack[top++] = i + 1; }
-      if (y > 0 && !done[i - W] && map[i - W] === k) { done[i - W] = 1; stack[top++] = i - W; }
-      if (y < H - 1 && !done[i + W] && map[i + W] === k) { done[i + W] = 1; stack[top++] = i + W; }
+// Shrinks the detailed mask to a small grid, one majority vote per cell.
+function coarsen(map, W, H) {
+  const s = GRID / Math.max(W, H), w = Math.max(8, Math.round(W * s)), h = Math.max(8, Math.round(H * s));
+  const votes = new Uint32Array(w * h * G.length), grid = new Uint8Array(w * h).fill(NONE);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const g = map[y * W + x];
+    if (g === NONE || g === POLE) continue;
+    const c = Math.min(h - 1, Math.floor(y * h / H)) * w + Math.min(w - 1, Math.floor(x * w / W));
+    votes[c * G.length + g]++;
+  }
+  for (let c = 0; c < w * h; c++) {
+    let best = 0;
+    for (let g = 0; g < G.length; g++) { const v = votes[c * G.length + g]; if (v > best) { best = v; grid[c] = g; } }
+  }
+  fillGaps(grid, w, h);
+  return { a: grid, w, h };
+}
+
+function majority(a, w, h, x, y, r) {
+  const n = new Uint8Array(G.length);
+  let best = 0, g = NONE;
+  for (let j = Math.max(0, y - r); j <= Math.min(h - 1, y + r); j++)
+    for (let i = Math.max(0, x - r); i <= Math.min(w - 1, x + r); i++) {
+      const v = a[j * w + i];
+      if (v !== NONE && ++n[v] > best) { best = n[v]; g = v; }
     }
-    regions.push({ k, area, cx: sx / area, cy: sy / area, x0, y0, x1, y1 });
-  }
-  return regions;
+  return g;
 }
-
-function render(item) {
-  const { W, H, out, src, map, labels } = item;
-  out.width = W; out.height = H;
-  const ctx = out.getContext('2d');
-  const maskOnly = ui.view.value === 'mask';
-  if (maskOnly && map) { ctx.fillStyle = ui.bg.value; ctx.fillRect(0, 0, W, H); } else ctx.drawImage(src, 0, 0);
-  if (!map) { drawText(item, ctx); return; }
-
-  const cols = labels.map(l => hidden.has(l) ? null : rgb(colorFor(l)));
-  const layer = new ImageData(W, H), px = layer.data;
-  for (let i = 0; i < map.length; i++) {
-    const c = map[i] === 255 ? null : cols[map[i]];
-    if (!c) continue;
-    const j = i * 4; px[j] = c[0]; px[j + 1] = c[1]; px[j + 2] = c[2]; px[j + 3] = 255;
-  }
-  const m = document.createElement('canvas'); m.width = W; m.height = H;
-  m.getContext('2d').putImageData(layer, 0, 0);
-  ctx.globalAlpha = maskOnly ? 1 : ui.op.value / 100;
-  ctx.globalCompositeOperation = maskOnly ? 'source-over' : ui.blend.value;
-  ctx.drawImage(m, 0, 0);
-  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-
-  if (ui.outline.checked) {
-    const edge = new ImageData(W, H), e = edge.data;
-    for (let y = 1; y < H; y++) for (let x = 1; x < W; x++) {
-      const i = y * W + x;
-      if (map[i] !== map[i - 1] || map[i] !== map[i - W]) { const j = i * 4; e[j] = e[j + 1] = e[j + 2] = 255; e[j + 3] = 230; }
+function fillGaps(a, w, h) {
+  for (let pass = 0; pass < w + h; pass++) {
+    const old = a.slice();
+    let left = 0, changed = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (old[y * w + x] !== NONE) continue;
+      const g = majority(old, w, h, x, y, 1);
+      if (g === NONE) left++; else { a[y * w + x] = g; changed++; }
     }
-    const ec = document.createElement('canvas'); ec.width = W; ec.height = H;
-    ec.getContext('2d').putImageData(edge, 0, 0);
-    ctx.drawImage(ec, 0, 0);
+    if (!left || !changed) return;
   }
-  drawText(item, ctx);
+}
+function components(a, w, h) {
+  const id = new Int32Array(w * h).fill(-1), list = [];
+  for (let s = 0; s < a.length; s++) {
+    if (id[s] >= 0 || a[s] === NONE) continue;
+    const g = a[s], n = list.length, cells = [s];
+    id[s] = n;
+    for (let q = 0; q < cells.length; q++) {
+      const i = cells[q], x = i % w, y = (i - x) / w;
+      const go = j => { if (id[j] < 0 && a[j] === g) { id[j] = n; cells.push(j); } };
+      if (x > 0) go(i - 1);
+      if (x < w - 1) go(i + 1);
+      if (y > 0) go(i - w);
+      if (y < h - 1) go(i + w);
+    }
+    list.push({ g, cells });
+  }
+  return { id, list };
 }
 
-function drawText(item, ctx) {
-  const { W, H, labels } = item, s = W / 1000, style = ui.tagStyle.value;
-
-  if (item.map && style !== 'none') {
-    const fs = Math.max(8, Math.round(+ui.tagSize.value * s)), min = W * H * (+ui.minArea.value) / 100;
-    ctx.font = `600 ${fs}px ${ui.font.value}`; ctx.textBaseline = 'middle';
-    item.regions.filter(r => r.area >= min && !hidden.has(labels[r.k])).forEach(r => {
-      const label = labels[r.k], t = fmt(label), col = colorFor(label);
-      const tw = ctx.measureText(t).width + fs * 0.7, th = fs * 1.45;
-      let x, y;
-      if (style === 'box') {
-        ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, fs / 8);
-        ctx.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
-        x = r.x0; y = r.y0 - th >= 0 ? r.y0 - th : r.y0;
-      } else { x = r.cx - tw / 2; y = r.cy - th / 2; }
-      x = Math.max(0, Math.min(W - tw, x)); y = Math.max(0, Math.min(H - th, y));
-      if (style === 'text') {
-        ctx.lineJoin = 'round'; ctx.lineWidth = fs / 4; ctx.strokeStyle = 'rgba(0,0,0,.75)';
-        ctx.strokeText(t, x + fs * 0.35, y + th / 2);
-        ctx.fillStyle = '#ffffff'; ctx.fillText(t, x + fs * 0.35, y + th / 2);
-      } else {
-        ctx.fillStyle = col; ctx.fillRect(x, y, tw, th);
-        ctx.fillStyle = textOn(col); ctx.fillText(t, x + fs * 0.35, y + th / 2);
-      }
+// Turns each pole into one straight, four-cornered bar.
+function findPoles(map, W, H) {
+  const only = map.map(v => v === POLE ? POLE : NONE), poles = [];
+  components(only, W, H).list.forEach(({ cells }) => {
+    if (cells.length < W * H * 0.0002) return;
+    const rows = new Map();
+    let x0 = W, x1 = 0;
+    cells.forEach(i => {
+      const x = i % W, y = (i - x) / W, r = rows.get(y) || [0, 0];
+      r[0]++; r[1] += x; rows.set(y, r);
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
     });
-  }
-
-  const cap = ui.caption.value
-    .replaceAll('{name}', item.file.name.replace(/\.[^.]+$/, ''))
-    .replaceAll('{labels}', [...new Set(labels.map(fmt))].join(', '));
-  if (cap.trim()) {
-    const fs = Math.max(8, Math.round(+ui.capSize.value * s)), lh = fs * 1.25, pad = fs * 0.5, m = fs * 0.6;
-    const lines = cap.split('\n');
-    ctx.font = `600 ${fs}px ${ui.font.value}`; ctx.textBaseline = 'top';
-    const bw = Math.max(...lines.map(l => ctx.measureText(l).width)) + pad * 2, bh = lines.length * lh + pad * 2;
-    const p = ui.capPos.value;
-    const x = p === 'c' ? (W - bw) / 2 : p.endsWith('r') ? W - bw - m : m;
-    const y = p === 'c' ? (H - bh) / 2 : p.startsWith('b') ? H - bh - m : m;
-    if (ui.capBox.checked) { ctx.fillStyle = ui.capBg.value; ctx.fillRect(x, y, bw, bh); }
-    ctx.fillStyle = ui.capColor.value;
-    lines.forEach((l, i) => ctx.fillText(l, x + pad, y + pad + i * lh + (lh - fs) / 2));
-  }
+    const ys = [...rows.keys()].sort((p, q) => p - q), top = ys[0], bottom = ys[ys.length - 1];
+    if (bottom - top < 2.2 * (x1 - x0 + 1)) return;
+    const widths = [...rows.values()].map(r => r[0]).sort((p, q) => p - q);
+    const mid = widths[widths.length >> 1], hw = Math.max(mid, W / 150) / 2;
+    let n = 0, sy = 0, sx = 0, syy = 0, sxy = 0;
+    rows.forEach(([c, sum], y) => {
+      if (c > mid * 2) return;
+      const x = sum / c; n++; sy += y; sx += x; syy += y * y; sxy += x * y;
+    });
+    const den = n * syy - sy * sy, k = den ? (n * sxy - sx * sy) / den : 0, b = (sx - k * sy) / n;
+    const at = y => k * y + b;
+    poles.push([[at(top) - hw, top], [at(top) + hw, top], [at(bottom) + hw, bottom], [at(bottom) - hw, bottom]]);
+  });
+  return poles;
 }
 
+/* ---------- Turning areas into boxy shapes ---------- */
+function trace(id, n, w, h, first) {
+  const inside = (x, y) => x >= 0 && y >= 0 && x < w && y < h && id[y * w + x] === n;
+  const step = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  const right = [[0, 0], [-1, 0], [-1, -1], [0, -1]], left = [[0, -1], [0, 0], [-1, 0], [-1, -1]];
+  const X = first % w, Y = (first - X) / w, pts = [];
+  let x = X, y = Y, d = 0;
+  do {
+    pts.push([x, y]);
+    x += step[d][0]; y += step[d][1];
+    if (!inside(x + right[d][0], y + right[d][1])) d = (d + 1) % 4;
+    else if (inside(x + left[d][0], y + left[d][1])) d = (d + 3) % 4;
+  } while ((x !== X || y !== Y || d !== 0) && pts.length < 4 * w * h);
+  return pts;
+}
+function segDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], len = dx * dx + dy * dy;
+  const t = len ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+function simplify(pts, eps) {
+  if (pts.length < 3) return pts;
+  let far = 0, at = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const d = segDist(pts[i], pts[0], pts[pts.length - 1]);
+    if (d > far) { far = d; at = i; }
+  }
+  if (far <= eps) return [pts[0], pts[pts.length - 1]];
+  return simplify(pts.slice(0, at + 1), eps).slice(0, -1).concat(simplify(pts.slice(at), eps));
+}
+function simplifyLoop(pts, eps, w, h) {
+  const n = pts.length, keep = new Set([0]);
+  const edge = p => p[0] === 0 || p[1] === 0 || p[0] === w || p[1] === h;
+  let far = 0, at = 0;
+  pts.forEach((p, i) => {
+    const d = Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]);
+    if (d > far) { far = d; at = i; }
+    const corner = (p[0] === 0 || p[0] === w) && (p[1] === 0 || p[1] === h);
+    const leaves = edge(p) && (!edge(pts[(i + 1) % n]) || !edge(pts[(i + n - 1) % n]));
+    if (corner || leaves) keep.add(i);
+  });
+  keep.add(at);
+  const k = [...keep].sort((a, b) => a - b), loop = pts.concat([pts[0]]), out = [];
+  k.forEach((s, i) => out.push(...simplify(loop.slice(s, (i + 1 < k.length ? k[i + 1] : n) + 1), eps).slice(0, -1)));
+  return out;
+}
+const areaOf = p => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+
+function buildShapes(item) {
+  if (!item.grid) return;
+  const { w, h } = item.grid, sx = item.W / w, sy = item.H / h;
+  const boxy = +$('boxy').value * 0.5, min = w * h * +$('small').value / 100;
+  let a = item.grid.a.slice();
+  for (let pass = 0; pass < 2; pass++) {
+    const old = a.slice();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = majority(old, w, h, x, y, 1);
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    components(a, w, h).list.forEach(c => { if (c.cells.length < min) c.cells.forEach(i => { a[i] = NONE; }); });
+    fillGaps(a, w, h);
+  }
+  const { id, list } = components(a, w, h);
+  const auto = list.map((c, n) => {
+    const raw = trace(id, n, w, h, c.cells[0]);
+    const eps = Math.min(boxy, 0.25 * Math.sqrt(c.cells.length));
+    let p = simplifyLoop(raw, eps, w, h);
+    if (p.length < 4) {
+      const xs = raw.map(q => q[0]), ys = raw.map(q => q[1]);
+      const l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
+      p = [[l, t], [r, t], [r, b], [l, b]];
+    }
+    return { g: c.g, area: areaOf(raw), grow: eps * 0.7 * sx, pts: p.map(q => [q[0] * sx, q[1] * sy]) };
+  }).sort((p, q) => q.area - p.area);
+  const poles = item.poles.map(pts => ({ g: POLE, grow: 0, pts: pts.map(q => [...q]) }));
+  item.shapes = [...auto, ...poles, ...item.shapes.filter(s => s.manual)];
+  item.st.textContent = `${item.shapes.length} shapes`;
+}
+
+/* ---------- Drawing ---------- */
+function path(ctx, pts, close) {
+  ctx.beginPath();
+  pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+  if (close) ctx.closePath();
+}
+function paint(item, canvas) {
+  const { W, H } = item;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d'), only = $('view').value === 'mask' && item.shapes.length;
+  if (only) { ctx.fillStyle = '#111111'; ctx.fillRect(0, 0, W, H); } else ctx.drawImage(item.src, 0, 0);
+  const layer = document.createElement('canvas'); layer.width = W; layer.height = H;
+  const c = layer.getContext('2d');
+  c.lineJoin = 'miter'; c.miterLimit = 3;
+  item.shapes.forEach(s => {
+    if (hidden.has(s.g)) return;
+    c.fillStyle = c.strokeStyle = G[s.g].color;
+    path(c, s.pts, !s.line);
+    if (s.line) { c.lineWidth = Math.max(2, W / 350); c.stroke(); return; }
+    c.fill();
+    if (s.grow) { c.lineWidth = s.grow; c.stroke(); }
+  });
+  ctx.globalAlpha = only ? 1 : $('op').value / 100;
+  ctx.drawImage(layer, 0, 0);
+  ctx.globalAlpha = 1;
+  return ctx;
+}
+function render(item) {
+  const ctx = paint(item, item.out), r = Math.max(3, item.W / 160);
+  const dot = p => { ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#111111'; ctx.lineWidth = 1; ctx.fillRect(p[0] - r, p[1] - r, r * 2, r * 2); ctx.strokeRect(p[0] - r, p[1] - r, r * 2, r * 2); };
+  if (tool === 'move') item.shapes.forEach(s => { if (!hidden.has(s.g)) s.pts.forEach(dot); });
+  if (draft && draft.item === item) {
+    ctx.strokeStyle = G[draft.g].color; ctx.lineWidth = Math.max(2, item.W / 300);
+    path(ctx, draft.pts, false); ctx.stroke(); draft.pts.forEach(dot);
+  }
+}
 const renderAll = () => items.forEach(render);
 
-function buildLegend() {
-  const L = $('legend'); L.innerHTML = '';
-  [...seen].sort().forEach(label => {
-    const row = document.createElement('div'); row.className = 'chip' + (hidden.has(label) ? ' off' : '');
-    const pick = document.createElement('input'); pick.type = 'color'; pick.value = colorFor(label);
-    pick.oninput = () => { custom[label] = pick.value; renderAll(); };
-    const name = document.createElement('span'); name.textContent = label;
-    name.onclick = () => { hidden.has(label) ? hidden.delete(label) : hidden.add(label); row.classList.toggle('off'); renderAll(); };
-    const rn = document.createElement('input'); rn.type = 'text'; rn.placeholder = 'Rename'; rn.value = names[label] || '';
-    rn.oninput = () => { names[label] = rn.value.trim(); renderAll(); };
-    row.append(pick, name, rn); L.append(row);
+/* ---------- Editing by hand ---------- */
+const HELP = {
+  none: '',
+  move: 'Drag any white square to move that corner.',
+  shape: 'Click each corner. Double-click, press Enter, or use Finish shape to close it. Esc cancels.',
+  wire: 'Click along the wire. Double-click, press Enter, or use Finish shape to end it. Esc cancels.',
+  delete: 'Click a shape to remove it.'
+};
+function setTool(t) {
+  tool = t; draft = null; drag = null;
+  $('tools').querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t));
+  $('help').textContent = HELP[t];
+  items.forEach(it => { it.out.style.cursor = t === 'none' ? '' : 'crosshair'; it.out.style.touchAction = t === 'move' ? 'none' : ''; });
+  renderAll();
+}
+function remember(item) {
+  item.history.push(JSON.stringify(item.shapes));
+  if (item.history.length > 40) item.history.shift();
+  lastItem = item;
+}
+function finish() {
+  if (!draft) return;
+  const { item, g, pts, line } = draft;
+  draft = null;
+  if (pts.length >= (line ? 2 : 3)) {
+    remember(item);
+    item.shapes.push({ g, pts, line, grow: 0, manual: true });
+    item.st.textContent = `${item.shapes.length} shapes`;
+  } else setStatus(line ? 'A wire needs at least 2 points.' : 'A shape needs at least 3 corners.');
+  render(item);
+}
+function where(item, e) {
+  const b = item.out.getBoundingClientRect(), k = item.W / b.width;
+  return { p: [(e.clientX - b.left) * k, (e.clientY - b.top) * k], k };
+}
+function contains(s, p, slack) {
+  if (s.line) return s.pts.some((a, i) => i && segDist(p, s.pts[i - 1], a) < slack);
+  let yes = false;
+  for (let i = 0, j = s.pts.length - 1; i < s.pts.length; j = i++) {
+    const a = s.pts[i], b = s.pts[j];
+    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) yes = !yes;
+  }
+  return yes;
+}
+function wireUp(item) {
+  const c = item.out;
+  c.addEventListener('click', e => {
+    const { p, k } = where(item, e);
+    if (tool === 'delete') {
+      for (let i = item.shapes.length - 1; i >= 0; i--) {
+        if (hidden.has(item.shapes[i].g) || !contains(item.shapes[i], p, 8 * k)) continue;
+        remember(item); item.shapes.splice(i, 1);
+        item.st.textContent = `${item.shapes.length} shapes`; render(item); return;
+      }
+    }
+    if (tool !== 'shape' && tool !== 'wire') return;
+    if (e.detail > 1) { finish(); return; }
+    if (!draft || draft.item !== item) {
+      const old = draft && draft.item;
+      draft = { item, g: tool === 'wire' ? POLE : +$('cls').value, line: tool === 'wire', pts: [] };
+      if (old) render(old);
+    }
+    const f = draft.pts[0];
+    if (!draft.line && draft.pts.length > 2 && Math.hypot(p[0] - f[0], p[1] - f[1]) < 10 * k) { finish(); return; }
+    draft.pts.push(p); render(item);
   });
+  c.addEventListener('pointerdown', e => {
+    if (tool !== 'move') return;
+    const { p, k } = where(item, e);
+    let best = 14 * k, hit = null;
+    item.shapes.forEach(s => { if (!hidden.has(s.g)) s.pts.forEach(q => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d <= best) { best = d; hit = q; } }); });
+    if (!hit) return;
+    remember(item); drag = { item, q: hit }; c.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  c.addEventListener('pointermove', e => {
+    if (!drag || drag.item !== item) return;
+    const { p } = where(item, e);
+    drag.q[0] = Math.max(0, Math.min(item.W, p[0])); drag.q[1] = Math.max(0, Math.min(item.H, p[1]));
+    render(item);
+  });
+  ['pointerup', 'pointercancel'].forEach(ev => c.addEventListener(ev, () => { drag = null; }));
 }
+$('tools').querySelectorAll('[data-t]').forEach(b => { b.onclick = () => setTool(b.dataset.t); });
+$('finish').onclick = finish;
+$('undo').onclick = () => {
+  if (draft) { draft.pts.pop(); const it = draft.item; if (!draft.pts.length) draft = null; render(it); return; }
+  if (!lastItem || !lastItem.history.length) { setStatus('Nothing to undo.'); return; }
+  lastItem.shapes = JSON.parse(lastItem.history.pop());
+  lastItem.st.textContent = `${lastItem.shapes.length} shapes`; render(lastItem);
+};
+document.addEventListener('keydown', e => {
+  if (!draft) return;
+  if (e.key === 'Enter') { e.preventDefault(); finish(); }
+  if (e.key === 'Escape') { draft = null; renderAll(); }
+});
 
-function download(item) {
-  const a = document.createElement('a');
-  a.download = item.file.name.replace(/\.[^.]+$/, '') + '_segmented.png';
-  a.href = item.out.toDataURL('image/png'); a.click();
-}
+/* ---------- Controls ---------- */
+G.forEach((g, i) => {
+  const o = document.createElement('option'); o.value = i; o.textContent = g.name; $('cls').append(o);
+  const row = document.createElement('div'); row.className = 'chip';
+  const pick = document.createElement('input'); pick.type = 'color'; pick.value = g.color; pick.setAttribute('aria-label', g.name + ' color');
+  pick.oninput = () => { g.color = pick.value; renderAll(); };
+  const lab = document.createElement('label'), show = document.createElement('input'); show.type = 'checkbox'; show.checked = true;
+  show.onchange = () => { show.checked ? hidden.delete(i) : hidden.add(i); renderAll(); };
+  lab.append(show, ' ' + g.name); row.append(pick, lab); $('legend').append(row);
+});
+['boxy', 'small'].forEach(k => { $(k).onchange = () => { items.forEach(it => { if (it.grid) { remember(it); buildShapes(it); } }); renderAll(); }; });
+['op', 'view'].forEach(k => { $(k).oninput = renderAll; });
 
 $('run').onclick = async () => {
   if (!items.length) { setStatus('Add at least one image first.'); return; }
   $('run').disabled = true;
   try {
-    for (let i = 0; i < items.length; i++) { setStatus(`Segmenting ${i + 1} of ${items.length}…`); await segment(items[i]); }
+    for (let i = 0; i < items.length; i++) { setStatus(`Working on ${i + 1} of ${items.length}…`); await segment(items[i]); }
     setStatus('Done.');
   } catch (err) { console.error(err); setStatus('Something went wrong: ' + err.message); }
   $('run').disabled = false;
 };
-ui.model.onchange = () => {
-  items.forEach(it => { it.map = null; it.regions = []; it.labels = []; it.st.textContent = 'Not segmented'; render(it); });
-  seen.clear(); buildLegend();
-};
-['view','op','blend','outline','bg','tagStyle','tagSize','minArea','tagCase','font',
- 'caption','capPos','capSize','capColor','capBg','capBox'].forEach(k => ui[k].oninput = renderAll);
-ui.palette.oninput = () => { buildLegend(); renderAll(); };
-$('fig8').onclick = () => {
-  Object.keys(custom).forEach(k => delete custom[k]);
-  ui.palette.value = 'figure8'; ui.view.value = 'overlay'; ui.blend.value = 'source-over';
-  ui.op.value = 55; ui.outline.checked = false; ui.tagStyle.value = 'none';
-  buildLegend(); renderAll();
-};
-$('shuffle').onclick = () => { seed = (Math.random() * 1e9) | 0; ui.palette.value = 'random'; buildLegend(); renderAll(); };
+
+function download(item) {
+  const c = document.createElement('canvas'); paint(item, c);
+  const a = document.createElement('a');
+  a.download = item.file.name.replace(/\.[^.]+$/, '') + '_boxy.png';
+  a.href = c.toDataURL('image/png'); a.click();
+}
 $('dlall').onclick = () => items.forEach((it, i) => setTimeout(() => download(it), i * 300));
 
+/* ---------- Adding images ---------- */
+function addFiles(files) {
+  files.forEach(file => {
+    const img = new Image();
+    img.onerror = () => setStatus(`Could not open ${file.name}. Try saving it as PNG or JPG.`);
+    img.onload = () => {
+      if (!items.length) $('gallery').innerHTML = '';
+      const s = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+      const W = Math.round(img.naturalWidth * s), H = Math.round(img.naturalHeight * s);
+      const src = document.createElement('canvas'); src.width = W; src.height = H;
+      src.getContext('2d').drawImage(img, 0, 0, W, H);
+      URL.revokeObjectURL(img.src);
+      const card = document.createElement('div'); card.className = 'card';
+      const out = document.createElement('canvas'), foot = document.createElement('footer');
+      const name = document.createElement('span'); name.className = 'name'; name.textContent = file.name;
+      const st = document.createElement('span'); st.textContent = 'No shapes yet';
+      const dl = document.createElement('button'); dl.textContent = 'Download';
+      foot.append(name, st, dl); card.append(out, foot); $('gallery').append(card);
+      const item = { file, src, W, H, out, st, grid: null, poles: [], shapes: [], history: [] };
+      dl.onclick = () => download(item);
+      items.push(item); wireUp(item); setTool(tool);
+      setStatus(`${items.length} image${items.length > 1 ? 's' : ''} ready.`);
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
 const drop = $('drop'), file = $('file');
 function takeFiles(list) {
-  const all = [...list], ok = all.filter(f => f.type.startsWith('image/'));
+  const ok = [...list].filter(f => f.type.startsWith('image/'));
   if (!ok.length) { setStatus('No usable images found. Try PNG or JPG files.'); return; }
   setStatus(`Opening ${ok.length} image${ok.length > 1 ? 's' : ''}…`);
   addFiles(ok);
