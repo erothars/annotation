@@ -19,6 +19,7 @@
   button { cursor:pointer; }
   textarea { width:100%; resize:vertical; }
   button.primary { background:var(--accent); color:#fff; border-color:var(--accent); width:100%; margin-top:8px; }
+  button.wide { width:100%; margin-bottom:8px; }
   button:disabled { opacity:.5; cursor:default; }
   .drop { border:1.5px dashed #bbb; border-radius:8px; padding:18px; text-align:center; color:var(--muted); cursor:pointer; }
   .drop.over { border-color:var(--accent); color:var(--accent); }
@@ -62,6 +63,7 @@
 
   <div class="group">
     <div class="title">Appearance</div>
+    <button class="wide" id="fig8">Apply Figure 8 style</button>
     <label>View
       <select id="view"><option value="overlay">Overlay on photo</option><option value="mask">Mask only</option></select>
     </label>
@@ -73,7 +75,14 @@
       </select>
     </label>
     <label>Palette
-      <select id="palette"><option value="cvat">CVAT-like</option><option value="random">Random</option></select>
+      <select id="palette">
+        <option value="cvat">CVAT-like</option>
+        <option value="figure8">Figure 8 style</option>
+        <option value="pastel">Pastel</option>
+        <option value="neon">Neon</option>
+        <option value="aware">Colour-blind aware</option>
+        <option value="random">Random</option>
+      </select>
     </label>
     <label>Mask background <input type="color" id="bg" value="#111111"></label>
     <label>Outlined borders <input type="checkbox" id="outline"></label>
@@ -146,6 +155,36 @@ const CVAT = {
   tree:'#22c7c7', plant:'#22c7c7', grass:'#7bc96f', earth:'#7bc96f', signboard:'#f2a03d',
   streetlight:'#2f6fd6', van:'#e0c400', minibike:'#ffd84d', floor:'#e8462f'
 };
+
+// Labels in the same group share one color, as in Figure 8.
+const GROUPS = {
+  road: ['road', 'path', 'runway', 'dirt track'],
+  walk: ['sidewalk', 'floor', 'earth'],
+  building: ['building', 'house', 'skyscraper', 'bridge'],
+  barrier: ['wall', 'fence', 'railing'],
+  pole: ['pole'],
+  light: ['traffic light', 'streetlight'],
+  sign: ['traffic sign', 'signboard', 'poster'],
+  green: ['vegetation', 'terrain', 'tree', 'grass', 'plant', 'palm', 'field'],
+  sky: ['sky'],
+  person: ['person', 'rider'],
+  car: ['car', 'van'],
+  truck: ['truck', 'bus', 'train'],
+  cycle: ['motorcycle', 'minibike', 'bicycle']
+};
+const PALETTES = {
+  figure8: { road:'#45b82f', walk:'#8b7d9e', building:'#c3b3cc', barrier:'#a8626c', pole:'#ddd06a', light:'#21143a',
+    sign:'#2fb3c2', green:'#86d3a4', sky:'#62aedd', person:'#8e62cc', car:'#b51f2b', truck:'#d9791f', cycle:'#e0559a' },
+  pastel: { road:'#c9d6b8', walk:'#d8cfe0', building:'#e3d7ea', barrier:'#e3b9be', pole:'#efe7ae', light:'#8f86a8',
+    sign:'#a6dde3', green:'#c3e8cc', sky:'#bfe3f7', person:'#cdb4ea', car:'#f4a6a6', truck:'#f6c79b', cycle:'#f5b5d3' },
+  neon: { road:'#39ff14', walk:'#7a5cff', building:'#b388ff', barrier:'#ff6f91', pole:'#f4ff3a', light:'#3d00ff',
+    sign:'#00fff0', green:'#00ff85', sky:'#00c2ff', person:'#c400ff', car:'#ff1744', truck:'#ff7a00', cycle:'#ff3dbb' },
+  aware: { road:'#4a4a4a', walk:'#8a8a8a', building:'#bdbdbd', barrier:'#7a3b69', pole:'#d9d9a0', light:'#000000',
+    sign:'#f0e442', green:'#009e73', sky:'#56b4e9', person:'#cc79a7', car:'#d55e00', truck:'#e69f00', cycle:'#0072b2' }
+};
+// Saturation and lightness for labels outside every group.
+const FALLBACK = { figure8:[40, 60], pastel:[45, 82], neon:[100, 55] };
+
 const custom = {}, names = {}, hidden = new Set(), seen = new Set();
 let seed = 7, segmenter = null, segModel = null;
 const items = [];
@@ -157,10 +196,21 @@ function hsl2hex(h, s, l) {
     return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
   return '#' + f(0) + f(8) + f(4);
 }
+function groupOf(label) {
+  const parts = label.toLowerCase().split(/[,;]/).map(s => s.trim());
+  return Object.keys(GROUPS).find(g => parts.some(p => GROUPS[g].includes(p)));
+}
 function colorFor(label) {
   if (custom[label]) return custom[label];
-  if (ui.palette.value === 'cvat' && CVAT[label]) return CVAT[label];
-  return hsl2hex(hash(label) % 360, 75, 55);
+  const choice = ui.palette.value;
+  if (choice === 'cvat' && CVAT[label]) return CVAT[label];
+  if (PALETTES[choice]) {
+    const group = groupOf(label);
+    if (group) return PALETTES[choice][group];
+    if (choice === 'aware') return hsl2hex(0, 0, 30 + hash(label) % 50);
+  }
+  const [s, l] = FALLBACK[choice] || [75, 55];
+  return hsl2hex(hash(label) % 360, s, l);
 }
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const textOn = h => { const [r, g, b] = rgb(h); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#111111' : '#ffffff'; };
@@ -327,57 +377,4 @@ function drawText(item, ctx) {
     const y = p === 'c' ? (H - bh) / 2 : p.startsWith('b') ? H - bh - m : m;
     if (ui.capBox.checked) { ctx.fillStyle = ui.capBg.value; ctx.fillRect(x, y, bw, bh); }
     ctx.fillStyle = ui.capColor.value;
-    lines.forEach((l, i) => ctx.fillText(l, x + pad, y + pad + i * lh + (lh - fs) / 2));
-  }
-}
-
-const renderAll = () => items.forEach(render);
-
-function buildLegend() {
-  const L = $('legend'); L.innerHTML = '';
-  [...seen].sort().forEach(label => {
-    const row = document.createElement('div'); row.className = 'chip' + (hidden.has(label) ? ' off' : '');
-    const pick = document.createElement('input'); pick.type = 'color'; pick.value = colorFor(label);
-    pick.oninput = () => { custom[label] = pick.value; renderAll(); };
-    const name = document.createElement('span'); name.textContent = label;
-    name.onclick = () => { hidden.has(label) ? hidden.delete(label) : hidden.add(label); row.classList.toggle('off'); renderAll(); };
-    const rn = document.createElement('input'); rn.type = 'text'; rn.placeholder = 'Rename'; rn.value = names[label] || '';
-    rn.oninput = () => { names[label] = rn.value.trim(); renderAll(); };
-    row.append(pick, name, rn); L.append(row);
-  });
-}
-
-function download(item) {
-  const a = document.createElement('a');
-  a.download = item.file.name.replace(/\.[^.]+$/, '') + '_segmented.png';
-  a.href = item.out.toDataURL('image/png'); a.click();
-}
-
-$('run').onclick = async () => {
-  if (!items.length) { setStatus('Add at least one image first.'); return; }
-  $('run').disabled = true;
-  try {
-    for (let i = 0; i < items.length; i++) { setStatus(`Segmenting ${i + 1} of ${items.length}…`); await segment(items[i]); }
-    setStatus('Done.');
-  } catch (err) { console.error(err); setStatus('Something went wrong: ' + err.message); }
-  $('run').disabled = false;
-};
-ui.model.onchange = () => {
-  items.forEach(it => { it.map = null; it.regions = []; it.labels = []; it.st.textContent = 'Not segmented'; render(it); });
-  seen.clear(); buildLegend();
-};
-['view','op','blend','outline','bg','tagStyle','tagSize','minArea','tagCase','font',
- 'caption','capPos','capSize','capColor','capBg','capBox'].forEach(k => ui[k].oninput = renderAll);
-ui.palette.oninput = () => { buildLegend(); renderAll(); };
-$('shuffle').onclick = () => { seed = (Math.random() * 1e9) | 0; ui.palette.value = 'random'; buildLegend(); renderAll(); };
-$('dlall').onclick = () => items.forEach((it, i) => setTimeout(() => download(it), i * 300));
-
-const drop = $('drop'), file = $('file');
-drop.onclick = () => file.click();
-file.onchange = e => addFiles(e.target.files);
-['dragover', 'dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
-['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
-drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
-</script>
-</body>
-</html>
+    lines.forEach((l, i) => ctx.fillText(l, x +
