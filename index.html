@@ -72,6 +72,10 @@
 
   <div class="group">
     <div class="title">Colors</div>
+    <div class="tools">
+      <button id="randomize">Randomize colors</button>
+      <button id="resetColors">Reset colors</button>
+    </div>
     <div id="legend"></div>
   </div>
 
@@ -102,6 +106,7 @@ const G = [
   { name:'Other', color:'#9a9a9a', labels:[] }
 ];
 const POLE = 10, OTHER = 11;
+const originalColors = G.map(g => g.color), pickers = [];
 const hidden = new Set(), items = [];
 let tool = 'none', draft = null, drag = null, lastItem = null, segmenter = null;
 
@@ -456,16 +461,40 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { draft = null; renderAll(); }
 });
 
-/* ---------- Controls ---------- */
+/* ---------- Colors ---------- */
 G.forEach((g, i) => {
   const o = document.createElement('option'); o.value = i; o.textContent = g.name; $('cls').append(o);
   const row = document.createElement('div'); row.className = 'chip';
   const pick = document.createElement('input'); pick.type = 'color'; pick.value = g.color; pick.setAttribute('aria-label', g.name + ' color');
   pick.oninput = () => { g.color = pick.value; renderAll(); };
+  pickers.push(pick);
   const lab = document.createElement('label'), show = document.createElement('input'); show.type = 'checkbox'; show.checked = true;
   show.onchange = () => { show.checked ? hidden.delete(i) : hidden.add(i); renderAll(); };
   lab.append(show, ' ' + g.name); row.append(pick, lab); $('legend').append(row);
 });
+function hsl2hex(h, s, l) {
+  s /= 100; l /= 100;
+  const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
+  return '#' + f(0) + f(8) + f(4);
+}
+function setColors(list) {
+  G.forEach((g, i) => { g.color = list[i]; pickers[i].value = list[i]; });
+  renderAll();
+}
+// Hues are spread evenly around the color wheel, then shuffled between classes.
+$('randomize').onclick = () => {
+  const start = Math.random() * 360, light = [42, 56, 70];
+  const list = G.map((g, i) => hsl2hex((start + i * 360 / G.length) % 360, 65 + Math.random() * 30, light[i % 3]));
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  setColors(list);
+};
+$('resetColors').onclick = () => setColors(originalColors);
+
+/* ---------- Controls ---------- */
 ['boxy', 'small'].forEach(k => { $(k).onchange = () => { items.forEach(it => { if (it.grid) { remember(it); buildShapes(it); } }); renderAll(); }; });
 ['op', 'view'].forEach(k => { $(k).oninput = renderAll; });
 
