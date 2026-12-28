@@ -139,13 +139,23 @@
 <main id="gallery"><div class="empty">No images yet.</div></main>
 
 <script type="module">
-import { pipeline, RawImage, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3';
-env.allowLocalModels = false;
-
 const $ = id => document.getElementById(id);
 const ui = {};
 ['model','maxdim','view','op','blend','palette','bg','outline','tagStyle','tagSize','minArea','tagCase','font',
  'caption','capPos','capSize','capColor','capBg','capBox'].forEach(k => ui[k] = $(k));
+
+function setStatus(t) { $('status').textContent = t; }
+
+// The library loads only when segmenting starts, so uploads work without it.
+let hf = null;
+async function loadLib() {
+  if (!hf) {
+    setStatus('Loading segmentation library…');
+    hf = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
+    hf.env.allowLocalModels = false;
+  }
+  return hf;
+}
 
 const CVAT = {
   road:'#e8462f', sidewalk:'#2e9e4f', building:'#e77fe0', wall:'#b565d9', fence:'#8c6bb1',
@@ -221,28 +231,30 @@ function fmt(label) {
   return t;
 }
 
-function setStatus(t) { $('status').textContent = t; }
-
 async function getSegmenter() {
-  if (segmenter && segModel === ui.model.value) return segmenter;
-  segModel = ui.model.value;
+  const wanted = ui.model.value;
+  if (segmenter && segModel === wanted) return segmenter;
+  const { pipeline } = await loadLib();
   setStatus('Loading model…');
-  segmenter = await pipeline('image-segmentation', segModel, {
+  segmenter = await pipeline('image-segmentation', wanted, {
     progress_callback: p => { if (p.status === 'progress' && p.progress != null) setStatus(`Downloading model… ${Math.round(p.progress)}%`); }
   });
+  segModel = wanted;
   return segmenter;
 }
 
 function addFiles(files) {
   const g = $('gallery');
-  if (!items.length) g.innerHTML = '';
-  [...files].filter(f => f.type.startsWith('image/')).forEach(file => {
+  files.forEach(file => {
     const img = new Image();
+    img.onerror = () => setStatus(`Could not open ${file.name}. Try saving it as PNG or JPG.`);
     img.onload = () => {
+      if (!items.length) g.innerHTML = '';
       const max = +ui.maxdim.value, sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
       const W = Math.round(img.naturalWidth * sc), H = Math.round(img.naturalHeight * sc);
       const src = document.createElement('canvas'); src.width = W; src.height = H;
       src.getContext('2d').drawImage(img, 0, 0, W, H);
+      URL.revokeObjectURL(img.src);
       const card = document.createElement('div'); card.className = 'card';
       const out = document.createElement('canvas');
       const foot = document.createElement('footer');
@@ -262,6 +274,7 @@ function addFiles(files) {
 async function segment(item) {
   item.st.textContent = 'Segmenting…';
   const seg = await getSegmenter();
+  const { RawImage } = await loadLib();
   const out = await seg(RawImage.fromCanvas(item.src));
   const { W, H } = item, map = new Uint8Array(W * H).fill(255);
   out.forEach((o, k) => {
@@ -377,4 +390,70 @@ function drawText(item, ctx) {
     const y = p === 'c' ? (H - bh) / 2 : p.startsWith('b') ? H - bh - m : m;
     if (ui.capBox.checked) { ctx.fillStyle = ui.capBg.value; ctx.fillRect(x, y, bw, bh); }
     ctx.fillStyle = ui.capColor.value;
-    lines.forEach((l, i) => ctx.fillText(l, x +
+    lines.forEach((l, i) => ctx.fillText(l, x + pad, y + pad + i * lh + (lh - fs) / 2));
+  }
+}
+
+const renderAll = () => items.forEach(render);
+
+function buildLegend() {
+  const L = $('legend'); L.innerHTML = '';
+  [...seen].sort().forEach(label => {
+    const row = document.createElement('div'); row.className = 'chip' + (hidden.has(label) ? ' off' : '');
+    const pick = document.createElement('input'); pick.type = 'color'; pick.value = colorFor(label);
+    pick.oninput = () => { custom[label] = pick.value; renderAll(); };
+    const name = document.createElement('span'); name.textContent = label;
+    name.onclick = () => { hidden.has(label) ? hidden.delete(label) : hidden.add(label); row.classList.toggle('off'); renderAll(); };
+    const rn = document.createElement('input'); rn.type = 'text'; rn.placeholder = 'Rename'; rn.value = names[label] || '';
+    rn.oninput = () => { names[label] = rn.value.trim(); renderAll(); };
+    row.append(pick, name, rn); L.append(row);
+  });
+}
+
+function download(item) {
+  const a = document.createElement('a');
+  a.download = item.file.name.replace(/\.[^.]+$/, '') + '_segmented.png';
+  a.href = item.out.toDataURL('image/png'); a.click();
+}
+
+$('run').onclick = async () => {
+  if (!items.length) { setStatus('Add at least one image first.'); return; }
+  $('run').disabled = true;
+  try {
+    for (let i = 0; i < items.length; i++) { setStatus(`Segmenting ${i + 1} of ${items.length}…`); await segment(items[i]); }
+    setStatus('Done.');
+  } catch (err) { console.error(err); setStatus('Something went wrong: ' + err.message); }
+  $('run').disabled = false;
+};
+ui.model.onchange = () => {
+  items.forEach(it => { it.map = null; it.regions = []; it.labels = []; it.st.textContent = 'Not segmented'; render(it); });
+  seen.clear(); buildLegend();
+};
+['view','op','blend','outline','bg','tagStyle','tagSize','minArea','tagCase','font',
+ 'caption','capPos','capSize','capColor','capBg','capBox'].forEach(k => ui[k].oninput = renderAll);
+ui.palette.oninput = () => { buildLegend(); renderAll(); };
+$('fig8').onclick = () => {
+  Object.keys(custom).forEach(k => delete custom[k]);
+  ui.palette.value = 'figure8'; ui.view.value = 'overlay'; ui.blend.value = 'source-over';
+  ui.op.value = 55; ui.outline.checked = false; ui.tagStyle.value = 'none';
+  buildLegend(); renderAll();
+};
+$('shuffle').onclick = () => { seed = (Math.random() * 1e9) | 0; ui.palette.value = 'random'; buildLegend(); renderAll(); };
+$('dlall').onclick = () => items.forEach((it, i) => setTimeout(() => download(it), i * 300));
+
+const drop = $('drop'), file = $('file');
+function takeFiles(list) {
+  const all = [...list], ok = all.filter(f => f.type.startsWith('image/'));
+  if (!ok.length) { setStatus('No usable images found. Try PNG or JPG files.'); return; }
+  setStatus(`Opening ${ok.length} image${ok.length > 1 ? 's' : ''}…`);
+  addFiles(ok);
+}
+file.addEventListener('click', e => e.stopPropagation());
+drop.addEventListener('click', () => file.click());
+file.addEventListener('change', () => { takeFiles(file.files); file.value = ''; });
+['dragover', 'dragenter'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) drop.classList.remove('over'); });
+document.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); takeFiles(e.dataTransfer.files); });
+</script>
+</body>
+</html>
